@@ -1,0 +1,169 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Displays the Grid view column headers.
+  The Grid view is not a traditional DataGrid because the container
+  which holds the device rows is shared with the network topology and type views.
+  GridHeaderItem is not added dynamically because it is dependent on the layout
+  in Thumb which is in turn dependent on the network topology and type views.
+-->
+<mx:Canvas
+	xmlns:mx="http://www.adobe.com/2006/mxml"
+	xmlns:view="com.esria.samples.networkMonitor.view.*"
+	xmlns:gridView="com.esria.samples.networkMonitor.view.grid.*"
+	updateComplete="onUpdateComplete()">
+	<mx:Script>
+		<![CDATA[
+			import com.adobe.cairngorm.control.CairngormEventDispatcher;
+			import com.esria.samples.networkMonitor.event.SortDevicesEvent;
+			import com.esria.samples.networkMonitor.model.Application;
+			import com.esria.samples.networkMonitor.model.NetworkMonitorModelLocator;
+			import com.esria.samples.networkMonitor.vo.SortTypes;
+			import mx.collections.ArrayCollection;
+			
+			private var _application:Application = NetworkMonitorModelLocator.getInstance().application;
+			private var _selectedSortHeader:GridHeaderItem;
+			
+			public static const COLUMN_WIDTHS:ArrayCollection = new ArrayCollection([250, 144, 125, 125, 128, 128]);
+			public static const HASH_WIDTH:Number = 2;
+			
+			public function onUpdateComplete():void
+			{
+				showLabels(alpha == 1);
+				
+				// Set _selectedSortHeader based on the current sort.
+				if (_application.selectedSortBy == SortTypes.BY_NAME)
+					_selectedSortHeader = deviceNameHeader;
+				else if (_application.selectedSortBy == SortTypes.BY_TYPE)
+					_selectedSortHeader = deviceTypeHeader;
+				else if (_application.selectedSortBy == SortTypes.BY_MEMORY)
+					_selectedSortHeader = memoryHeader;
+				else if (_application.selectedSortBy == SortTypes.BY_CPU)
+					_selectedSortHeader = cpuHeader;
+				else if (_application.selectedSortBy == SortTypes.BY_INCOMING)
+					_selectedSortHeader = incomingHeader;
+				else if (_application.selectedSortBy == SortTypes.BY_OUTGOING)
+					_selectedSortHeader = outgoingHeader;
+				
+				_selectedSortHeader.sortOrder = SortTypes.ORDER_ASC
+				
+			}
+			
+			// Handler for header click events.
+			private function onClickHeader(e:MouseEvent):void
+			{
+				if (_selectedSortHeader != null)
+					_selectedSortHeader.sortOrder = null;
+					
+				var header:GridHeaderItem = GridHeaderItem(e.currentTarget);
+				
+				var sortBy:String = header.sortBy;
+				var sortOrder:String = getSortOrder(header, sortBy);
+				
+				CairngormEventDispatcher.getInstance().dispatchEvent(new SortDevicesEvent(sortBy, sortOrder));
+				
+				_selectedSortHeader = header;
+			}
+			
+			// Determines the direction of the new sort.
+			private function getSortOrder(header:GridHeaderItem, sortBy:String):String
+			{
+				var sortOrder:String;
+				
+				if (_application.selectedSortBy == sortBy)
+				{
+					if (_application.selectedSortOrder == SortTypes.ORDER_ASC)
+						sortOrder = SortTypes.ORDER_DESC;
+					else
+						sortOrder = SortTypes.ORDER_ASC;
+				}
+				else
+				{
+					sortOrder = SortTypes.ORDER_ASC;
+				}
+
+				header.sortOrder = sortOrder;
+				
+				return sortOrder;
+			}
+			
+			// Since we are using device fonts only show the font if the alpha is 1 so we get proper fading.
+			override public function set alpha(value:Number):void
+			{
+				super.alpha = value;
+				
+				if (deviceNameHeader != null)
+					showLabels(value == 1);
+			}
+			
+			private function showLabels(b:Boolean):void
+			{
+				deviceNameHeader.visible = deviceTypeHeader.visible = memoryHeader.visible = b
+				cpuHeader.visible = incomingHeader.visible = outgoingHeader.visible = b;
+			}
+		]]>
+	</mx:Script>
+	<mx:Image
+		x="19" y="17"
+		source="@Embed('/assets/grid_background.gif')"/>
+	<mx:HBox
+		width="100%"
+		y="23"
+		horizontalGap="0" >
+		<gridView:GridHeaderItem
+			id="deviceNameHeader"
+			text="Device Name"
+			width="{Number(COLUMN_WIDTHS.getItemAt(0))}" height="20"
+			click="onClickHeader(event)"
+			sortBy="{SortTypes.BY_NAME}"/>
+		<mx:VRule
+			styleName="gridHeaderDivider"
+			strokeWidth="{HASH_WIDTH}"
+			height="18" />
+		<gridView:GridHeaderItem
+			id="deviceTypeHeader"
+			text="Device Type"
+			width="{Number(COLUMN_WIDTHS.getItemAt(1))}" height="20"
+			click="onClickHeader(event)"
+			sortBy="{SortTypes.BY_TYPE}"/>
+		<mx:VRule
+			styleName="gridHeaderDivider"
+			strokeWidth="{HASH_WIDTH}"
+			height="18" />
+		<gridView:GridHeaderItem
+			id="cpuHeader"
+			text="CPU Utilization"
+			width="{Number(COLUMN_WIDTHS.getItemAt(2))}" height="20"
+			click="onClickHeader(event)"
+			sortBy="{SortTypes.BY_CPU}"/>
+		<mx:VRule
+			styleName="gridHeaderDivider"
+			strokeWidth="{HASH_WIDTH}"
+			height="18" />
+		<gridView:GridHeaderItem
+			id="memoryHeader"
+			text="Memory Usage"
+			width="{Number(COLUMN_WIDTHS.getItemAt(3))}" height="20"
+			click="onClickHeader(event)"
+			sortBy="{SortTypes.BY_MEMORY}"/>
+		<mx:VRule
+			styleName="gridHeaderDivider"
+			strokeWidth="{HASH_WIDTH}"
+			height="18" />
+		<gridView:GridHeaderItem
+			id="incomingHeader"
+			text="Incoming Traffic"
+			width="{Number(COLUMN_WIDTHS.getItemAt(4))}" height="20"
+			click="onClickHeader(event)"
+			sortBy="{SortTypes.BY_INCOMING}"/>
+		<mx:VRule
+			styleName="gridHeaderDivider"
+			strokeWidth="{HASH_WIDTH}"
+			height="18" />
+		<gridView:GridHeaderItem
+			id="outgoingHeader"
+			text="Outgoing Traffic"
+			width="{Number(COLUMN_WIDTHS.getItemAt(5))}" height="20"
+			click="onClickHeader(event)"
+			sortBy="{SortTypes.BY_OUTGOING}"/>
+	</mx:HBox>
+</mx:Canvas>

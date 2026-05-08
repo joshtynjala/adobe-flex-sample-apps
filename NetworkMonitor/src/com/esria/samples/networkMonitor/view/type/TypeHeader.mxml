@@ -1,0 +1,241 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Container for TypeHeaderItems for the type view.
+-->
+<mx:Canvas
+	xmlns:mx="http://www.adobe.com/2006/mxml"
+	xmlns:view="com.esria.samples.networkMonitor.view.*"
+	xmlns:typeView="com.esria.samples.networkMonitor.view.type.*"
+	height="100%"
+	initialize="onInitialize()">
+	<mx:Metadata>
+		[Event(name="showDeviceType", type="com.esria.samples.networkMonitor.event.ShowDeviceTypeEvent")]
+	</mx:Metadata>
+	<mx:Script>
+		<![CDATA[
+			import mx.events.EffectEvent;
+			import mx.events.CollectionEvent;
+			import com.esria.samples.networkMonitor.event.ShowDeviceTypeEvent;
+			import com.esria.samples.networkMonitor.model.Application;
+			import com.esria.samples.networkMonitor.model.NetworkMonitorModelLocator;
+			import com.esria.samples.networkMonitor.vo.Device;
+			import com.esria.samples.networkMonitor.vo.TypeLayout;
+			import mx.binding.utils.BindingUtils;
+			import mx.collections.ArrayCollection;
+			import mx.effects.easing.Exponential;
+			import mx.effects.Move;
+			import mx.effects.Parallel;
+			import mx.effects.Resize;
+			
+			private var _minimizedItems:Array = new Array();
+			private var _typeHeaderItemHash:Object = new Object();	// Hash of TypeHeaderItem objects keyed by type.
+																	// Stores all of the TypeHeaderItems.
+			private var _typeDataHash:Object = new Object();		// Hash of TypeLayout objects keyed by type.
+																	// Saves the TypeLayout data used in maximize().
+			private var _maximizeMoveHash:Object = new Object();	// Hash of move effects keyed by TypeHeaderItem instance.
+																	// Used to determine if a move effect is playing.
+			private var _maximizeResizeHash:Object = new Object();	// Hash of resize effects keyed by TypeHeaderItem instance.
+																	// Used to determine if a resize effect is playing.
+			
+			// Layout settings.
+			private static const _MAXIMIZED_HEADER_Y:Number = 27;
+			private static const _MAXIMIZED_HEADER_HEIGHT:Number = 426;
+			private static const _MINIMIZED_HEADER_PADDING_BOTTOM:Number = 3;
+			private static const _MINIMIZED_HEADER_WIDTH:Number = 150;
+			private static const _MINIMIZED_HEADER_HORIZONTAL_GAP:Number = 10;
+			private static const _MINIMIZED_HEADER_PADDING_LEFT:Number = 50;
+			
+			// Since we are using device fonts only show the font if the alpha is 1 so we get proper fading.
+			override public function set alpha(value:Number):void
+			{
+				super.alpha = value;
+				
+				showLabels(value == 1);
+			}
+
+			public function onInitialize():void
+			{
+				showLabels(alpha == 1);
+				
+				var application:Application = NetworkMonitorModelLocator.getInstance().application;
+				BindingUtils.bindProperty(this, "items", application, "types");
+				
+				application.types.addEventListener(CollectionEvent.COLLECTION_CHANGE, onCollectionChange);
+			}
+			
+			public function onCollectionChange(e:CollectionEvent):void
+			{
+				items = ArrayCollection(e.target);
+			}
+			
+			public function set items(a:ArrayCollection):void // An array of Type objects.
+			{
+				if (a != null)
+				{
+					var len:Number = a.length;
+					var parallel:Parallel = new Parallel();
+					for (var i:Number = 0; i < len; i++)
+					{
+						var typeLayout:TypeLayout = TypeLayout(a.getItemAt(i));
+						var typeHeaderItem:TypeHeaderItem = TypeHeaderItem(_typeHeaderItemHash[typeLayout.id]);
+						if (typeHeaderItem == null) // The header item does not exist yet. Assume that application.types is not reassigned.
+						{
+							typeHeaderItem = new TypeHeaderItem();
+							typeHeaderItem.text = typeLayout.text;
+							typeHeaderItem.y = _MAXIMIZED_HEADER_Y;
+							typeHeaderItem.height = _MAXIMIZED_HEADER_HEIGHT;
+							typeHeaderItem.addEventListener(MouseEvent.CLICK, onClickHeader);
+							typeHeaderItem.type = typeLayout.id;
+							
+							_typeHeaderItemHash[typeLayout.id] = typeHeaderItem;
+							addChild(typeHeaderItem);
+						}
+						
+						if (typeHeaderItem.maximized) // Only update typeHeaderItem if maximized.
+						{
+							var move:Move = Move(_maximizeMoveHash[typeHeaderItem]);
+							if (!move || move.xTo != typeLayout.x) // A move effect does not exist or the x has changed.
+																   // Only check x since it will be the only property changed in the update.
+							{
+								if (move != null)
+									move.pause();
+								
+								move = new Move(typeHeaderItem);
+								move.easingFunction = Exponential.easeOut;
+								move.xTo = typeLayout.x;
+								move.yTo = _MAXIMIZED_HEADER_Y;
+								move.addEventListener(EffectEvent.EFFECT_END, onEffectEndMove);
+								parallel.addChild(move);
+								
+								_maximizeMoveHash[typeHeaderItem] = move;
+							}
+							
+							var resize:Resize = Resize(_maximizeResizeHash[typeHeaderItem]);
+							if (!resize || resize.widthTo != typeLayout.width) // A resize effect does not exist or the width has changed.
+																		 // Only check width since it will be the only property changed in the update.
+							{
+								if (resize != null)
+									resize.pause();
+								
+								resize = new Resize(typeHeaderItem);
+								resize.easingFunction = Exponential.easeOut;
+								resize.widthTo = typeLayout.width;
+								resize.heightTo = _MAXIMIZED_HEADER_HEIGHT;
+								resize.addEventListener(EffectEvent.EFFECT_END, onEffectEndResize);
+								parallel.addChild(resize);
+								
+								_maximizeResizeHash[typeHeaderItem] = resize;
+							}
+						}
+
+						// Put the Type object in the hash for look up later in maximize().
+						_typeDataHash[typeLayout.id] = typeLayout;
+					}
+					
+					if (parallel.children.length > 0)
+						parallel.play();
+				}
+			}
+			
+			private function onEffectEndMove(e:EffectEvent):void
+			{
+				delete _maximizeMoveHash[Move(e.currentTarget).target];
+			}
+			
+			private function onEffectEndResize(e:EffectEvent):void
+			{
+				delete _maximizeResizeHash[Resize(e.currentTarget).target];
+			}
+			
+			private function showLabels(b:Boolean):void
+			{
+				for (var s:String in _typeHeaderItemHash)
+				{
+					var typeHeaderItem:TypeHeaderItem = TypeHeaderItem(_typeHeaderItemHash[s]);
+					typeHeaderItem.showLabel(b);
+					typeHeaderItem.enabled = b;
+				}
+			}
+			
+			private function onClickHeader(e:MouseEvent):void
+			{
+				var headerItem:TypeHeaderItem = TypeHeaderItem(e.currentTarget);
+				
+				if (headerItem.enabled)
+				{
+					var show:Boolean = headerItem.maximized;
+					var parallel:Parallel = new Parallel();
+					var move:Move;
+					var resize:Resize;
+					var len:Number = _minimizedItems.length;
+					if (show) // Maximize the column
+					{
+						var removedIndex:Number = -1;
+						for (var i:Number = 0; i < len; i++)
+						{
+							// Remove the clicked item from the array.
+							if (_minimizedItems[i] == headerItem)
+							{
+								removedIndex = i;
+							}
+							else if (removedIndex != -1) // Reposition the remaining minimized items.
+														 // The maximized items will be tweened in the items setter.
+							{
+								var item:TypeHeaderItem = TypeHeaderItem(_minimizedItems[i]);
+								
+								move = new Move(item);
+								move.easingFunction = Exponential.easeOut;
+								move.xTo = _MINIMIZED_HEADER_PADDING_LEFT + (i - 1) * (_MINIMIZED_HEADER_HORIZONTAL_GAP + _MINIMIZED_HEADER_WIDTH);
+								move.yTo = height - TypeHeaderItem.HEADER_HEIGHT - _MINIMIZED_HEADER_PADDING_BOTTOM;
+								
+								parallel.addChild(move);
+							}
+						}
+						
+						_minimizedItems.splice(removedIndex, 1);
+					}
+					else // Minimize the column
+					{
+						move = new Move(headerItem);
+						move.easingFunction = Exponential.easeOut;
+						move.xTo = _MINIMIZED_HEADER_PADDING_LEFT + len * (_MINIMIZED_HEADER_HORIZONTAL_GAP + _MINIMIZED_HEADER_WIDTH);
+						move.yTo = height - TypeHeaderItem.HEADER_HEIGHT - _MINIMIZED_HEADER_PADDING_BOTTOM;
+						
+						resize = new Resize(headerItem);
+						resize.easingFunction = Exponential.easeOut
+						resize.heightTo = TypeHeaderItem.HEADER_HEIGHT;
+						resize.widthTo = _MINIMIZED_HEADER_WIDTH;
+						
+						_minimizedItems.push(headerItem);
+	
+						parallel.addChild(move);
+						parallel.addChild(resize);
+					}
+					
+					if (parallel.children.length > 0)
+						parallel.play();
+					
+					var event:ShowDeviceTypeEvent = new ShowDeviceTypeEvent(headerItem.type, show);
+					dispatchEvent(event);
+				}
+			}
+			
+			// Maximizes all of the TypeHeaderItems.
+			public function maximize():void
+			{
+				for (var s:String in _typeHeaderItemHash)
+				{
+					var typeHeaderItem:TypeHeaderItem = TypeHeaderItem(_typeHeaderItemHash[s]);
+					var typeLayout:TypeLayout = TypeLayout(_typeDataHash[typeHeaderItem.type]);
+					typeHeaderItem.maximize(true);
+					typeHeaderItem.x = typeLayout.x;
+					typeHeaderItem.y = _MAXIMIZED_HEADER_Y;
+					typeHeaderItem.width = typeLayout.width;
+					typeHeaderItem.height = _MAXIMIZED_HEADER_HEIGHT;
+				}
+				
+				_minimizedItems = new Array();
+			}
+		]]>
+	</mx:Script>
+</mx:Canvas>

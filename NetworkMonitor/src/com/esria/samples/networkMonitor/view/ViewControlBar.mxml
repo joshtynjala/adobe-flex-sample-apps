@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+ Displays the view buttons at the top of the application.
+-->
+<mx:HBox
+	xmlns:mx="http://www.adobe.com/2006/mxml"
+	width="100%" height="56"
+	verticalAlign="middle"
+	creationComplete="onCreationComplete()">
+	<mx:Script>
+		<![CDATA[
+			import com.adobe.cairngorm.control.CairngormEventDispatcher;
+			import com.esria.samples.networkMonitor.event.SetViewEvent;
+			import com.esria.samples.networkMonitor.model.NetworkMonitorModelLocator;
+			import mx.events.ItemClickEvent;
+			
+			[Embed('/assets/network_topology_icon.png')]
+			private const _NETWORK_TOPOLOGY_ICON:Class;
+			[Embed('/assets/device_type_icon.png')]
+			private const _DEVICE_TYPE_ICON:Class;
+			[Embed('/assets/grid_icon.png')]
+			private const _GRID_ICON:Class;
+			
+			private function onCreationComplete():void
+			{
+				toggleButtonBar.dataProvider = [{label: "Network Topology", icon: _NETWORK_TOPOLOGY_ICON},
+												{label: "Device Type", icon: _DEVICE_TYPE_ICON},
+												{label: "Grid", icon: _GRID_ICON}];
+				
+				toggleButtonBar.selectedIndex = NetworkMonitorModelLocator.getInstance().application.selectedViewIndex;
+			}
+			
+			private function onItemClickToggleButtonBar(e:ItemClickEvent):void
+			{
+				CairngormEventDispatcher.getInstance().dispatchEvent(new SetViewEvent(e.index));
+			}
+		]]>
+	</mx:Script>
+	<mx:Label text="View by:" />
+	<mx:ToggleButtonBar
+		id="toggleButtonBar"
+		itemClick="onItemClickToggleButtonBar(event)"
+		width="100%"
+		buttonWidth="155" buttonHeight="42"
+		selectedButtonTextStyleName="viewControlBarButtonSelectedText" 
+		buttonStyleName="viewControlBarButton"/>
+</mx:HBox>

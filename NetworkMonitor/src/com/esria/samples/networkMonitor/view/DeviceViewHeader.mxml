@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+ Container for the type and grid headers. The topology view does not have a header.
+ The type and grid headers contain graphics which are visible at a lower depth under
+ the device layout. Ex: the type view contains columns which extend below the device thumbs.
+-->
+<mx:Canvas
+	xmlns:mx="http://www.adobe.com/2006/mxml"
+	xmlns:typeView="com.esria.samples.networkMonitor.view.type.*"
+	xmlns:gridView="com.esria.samples.networkMonitor.view.grid.*"
+	width="100%" height="100%"
+	clipContent="false"
+	creationComplete="onCreationComplete()">
+	<mx:Script>
+		<![CDATA[
+			import com.esria.samples.networkMonitor.model.Application;
+			import com.esria.samples.networkMonitor.model.NetworkMonitorModelLocator;
+			import com.esria.samples.networkMonitor.vo.ApplicationViews;
+			import mx.core.UIComponent;
+			import mx.effects.Dissolve;
+			import mx.effects.Effect;
+			import mx.effects.Fade;
+			import mx.effects.easing.Exponential;
+			import mx.events.EffectEvent;
+			import mx.events.TweenEvent;
+			
+			public static const DEFAULT_HEIGHT:Number = 55;
+			
+			private var _application:Application;
+			private var _fade:Fade;
+			private var _selectedHeader:UIComponent;
+			
+			private function onCreationComplete():void
+			{
+				_application = NetworkMonitorModelLocator.getInstance().application;
+				
+				// Set the selected header.
+				if (_application.selectedViewIndex == ApplicationViews.TYPE)
+					_selectedHeader = typeHeader;
+				else if (_application.selectedViewIndex == ApplicationViews.GRID)
+					_selectedHeader = gridHeader;
+					
+				if (_selectedHeader != null)
+					_selectedHeader.visible = true;
+			}
+			
+			// Fades out _selectedHeader.
+			public function hide():void
+			{
+				stopTransition();
+				
+				if (_selectedHeader != null)
+					fadeIn(_selectedHeader, false);
+			}
+			
+			// Fades in _selectedHeader.
+			public function show():void
+			{
+				stopTransition();
+				
+				if (_application.selectedViewIndex == ApplicationViews.TYPE)
+				{
+					// Maximize typeHeader since we are not saving the minimized state if a user switches views.
+					typeHeader.maximize();
+					_selectedHeader = typeHeader;
+				}
+				else if (_application.selectedViewIndex == ApplicationViews.GRID)
+				{
+					_selectedHeader = gridHeader;
+				}
+				else
+				{
+					_selectedHeader = null;
+				}
+				
+				if (_selectedHeader != null)
+					fadeIn(_selectedHeader, true);
+			}
+			
+			// Stops the current transition if one is occurring.
+			private function stopTransition():void
+			{
+				if (_fade != null && _fade.isPlaying)
+					_fade.end();
+			}
+			
+			// Fades the header in/out.
+			private function fadeIn(uiComponent:UIComponent, b:Boolean):void
+			{
+				if (b)
+					uiComponent.visible = true;
+					
+				_fade = new Fade(uiComponent);
+				_fade.easingFunction = Exponential.easeOut;
+				_fade.alphaTo = b ? 1 : 0;
+				_fade.play();
+				_fade.addEventListener(EffectEvent.EFFECT_END, onEffectEnd);
+			}
+			
+			private function onEffectEnd(e:EffectEvent):void
+			{
+				// Hide the component so items below can receive mouse events.
+				var fade:Fade = Fade(e.target);
+				if (fade.alphaTo == 0)
+					fade.target.visible = false;
+			}
+		]]>
+	</mx:Script>
+	<typeView:TypeHeader
+		id="typeHeader"
+		visible="false" />
+	<gridView:GridHeader
+		id="gridHeader"
+		visible="false" />
+</mx:Canvas>

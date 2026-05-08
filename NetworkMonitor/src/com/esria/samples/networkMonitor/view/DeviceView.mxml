@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Canvas is used for the container as opposed to a VBox because
+  the height of DeviceViewHeader can change depending on the view.
+  Contains the header and layout container.
+-->
+<mx:Canvas
+	xmlns:mx="http://www.adobe.com/2006/mxml"
+	xmlns:view="com.esria.samples.networkMonitor.view.*"
+	width="100%" height="100%"
+	creationComplete="onCreationComplete()">
+	<mx:Script>
+		<![CDATA[
+			import com.esria.samples.networkMonitor.event.ShowDeviceTypeEvent;
+			
+			private static const _PADDING_BOTTOM:Number = 37;
+			
+			private function onCreationComplete():void
+			{
+				// This event is bubbled up from DeviceTypeHeader
+				deviceViewHeader.addEventListener(ShowDeviceTypeEvent.SHOW_DEVICE_TYPE, onShowDeviceType);
+			}
+			
+			private function onShowDeviceType(e:ShowDeviceTypeEvent):void
+			{
+				deviceLayout.showByType(e.deviceType, e.show);
+			}
+		]]>
+	</mx:Script>
+	<view:DeviceViewHeader
+		id="deviceViewHeader"/>
+	<view:DeviceLayout
+		id="deviceLayout"
+		y="{DeviceViewHeader.DEFAULT_HEIGHT}"
+		width="{width - 50}" height="{height - _PADDING_BOTTOM - DeviceViewHeader.DEFAULT_HEIGHT}"
+		effectEnd="deviceViewHeader.show();"
+		effectStart="deviceViewHeader.hide();" />
+</mx:Canvas>

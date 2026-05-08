@@ -1,0 +1,247 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+	Container for the different views (topology, type, grid).
+	Each view is managed by a layout manager (TopologyLayoutManager, TypeLayoutManager, GridLayoutManager).
+-->
+<mx:Canvas
+	xmlns:mx="http://www.adobe.com/2006/mxml"
+	width="100%" height="100%"
+	creationComplete="onCreationComplete()"
+	horizontalScrollPolicy="off">
+	<mx:Metadata>
+		[Event(name="effectEnd", type="mx.events.EffectEvent")]
+		[Event(name="effectStart", type="mx.events.EffectEvent")]
+	</mx:Metadata>
+	<mx:Script>
+		<![CDATA[
+			import com.adobe.cairngorm.control.CairngormEventDispatcher;
+			import com.esria.samples.networkMonitor.event.GetDeviceDetailEvent;
+			import com.esria.samples.networkMonitor.manager.layout.GridLayoutManager;
+			import com.esria.samples.networkMonitor.manager.layout.LayoutManagerBase;
+			import com.esria.samples.networkMonitor.manager.layout.TopologyLayoutManager;
+			import com.esria.samples.networkMonitor.manager.layout.TypeLayoutManager;
+			import com.esria.samples.networkMonitor.model.Application;
+			import com.esria.samples.networkMonitor.model.NetworkMonitorModelLocator;
+			import com.esria.samples.networkMonitor.vo.ApplicationViews;
+			import com.esria.samples.networkMonitor.vo.Device;
+			import mx.binding.utils.BindingUtils;
+			import mx.core.UIComponent;
+			import mx.effects.Parallel;
+			import mx.events.EffectEvent;
+			
+			private var _previousViewIndex:Number = -1;
+			private var _selectedViewIndex:Number = -1;
+			private var _items:Array;
+			private var _itemHash:Object;
+			private var _selectedThumb:Thumb;
+			
+			private var _selectedLayoutManager:LayoutManagerBase;
+			private var _topologyLayoutManager:TopologyLayoutManager;
+			private var _typeLayoutManager:TypeLayoutManager;
+			private var _gridLayoutManager:GridLayoutManager;
+			
+			private var _gridResort:Boolean; // Used to keep track of grid re-sorting.
+											 // If the grid has been re-sorted then we don't want the fade transitions.
+			
+			private function onCreationComplete():void
+			{
+				var application:Application = NetworkMonitorModelLocator.getInstance().application;
+				BindingUtils.bindProperty(this, "selectedViewIndex", application, "selectedViewIndex");
+				BindingUtils.bindProperty(this, "items", application, "devices");
+				
+				_topologyLayoutManager = new TopologyLayoutManager(this);
+				_typeLayoutManager = new TypeLayoutManager(this);
+				_gridLayoutManager = new GridLayoutManager(this);
+				
+				_typeLayoutManager.types = application.types;
+			}
+			
+			public function set selectedViewIndex(n:Number):void
+			{
+				if (_selectedViewIndex != -1) // Only dispatch an event if this is not the first selection.
+					dispatchEvent(new EffectEvent(EffectEvent.EFFECT_START));
+				
+				if (_selectedLayoutManager != null)
+				{
+					if (_selectedLayoutManager.transitioning)
+					{
+						// Cancel the effect if it is playing so we get smooth transitions.
+						_selectedLayoutManager.stopTransition();
+						
+						// If the layout is transitioning then the graphics should not be faded in unless
+						// the layout is a grid and there is a sort transition occurring.
+						if (_selectedLayoutManager == _gridLayoutManager)
+							_selectedLayoutManager.fadeInGraphics(false);
+					}
+					else
+					{
+						_selectedLayoutManager.fadeInGraphics(false);
+					}
+					
+					if (_selectedLayoutManager is TypeLayoutManager)
+						TypeLayoutManager(_selectedLayoutManager).reset();
+				}
+				
+				_previousViewIndex = _selectedViewIndex;
+				_selectedViewIndex = n;
+				
+				_gridResort = false;
+				
+				updateView();
+			}
+			
+			private function updateView():void
+			{
+				if (_items != null && _selectedViewIndex != -1)
+				{
+					if (_previousViewIndex == -1) // First view so add the thumbs.
+						addThumbs();
+					
+					if (_selectedLayoutManager != null)
+						_selectedLayoutManager.removeEventListener(EffectEvent.EFFECT_END, onEffectEnd);
+					
+					if (_selectedViewIndex == ApplicationViews.NETWORK_TOPOLOGY)
+						_selectedLayoutManager = _topologyLayoutManager;
+					else if (_selectedViewIndex == ApplicationViews.TYPE)
+						_selectedLayoutManager = _typeLayoutManager;
+					else if (_selectedViewIndex == ApplicationViews.GRID)
+						_selectedLayoutManager = _gridLayoutManager;
+					
+					if (_previousViewIndex != -1)
+						_selectedLayoutManager.addEventListener(EffectEvent.EFFECT_END, onEffectEnd);
+					
+					_selectedLayoutManager.applyLayout(_previousViewIndex != -1);
+				}
+			}
+			
+			// Handler for effectEnd events dispatched by layoutManagers. Used to reveal graphical assets
+			// after the items have finished transitioning. Ex: in grid view, after the items transition
+			// to a column view the borders and headers fade in.
+			private function onEffectEnd(e:EffectEvent):void
+			{
+				// We only need to listen to the effectEnd event when the view is changed, ex: from grid to topology.
+				// Note, _topologyLayoutManager dispatches effectEnd whenever the view is updated so when
+				// a type is minimized effectEnd is dispatched.
+				_selectedLayoutManager.removeEventListener(EffectEvent.EFFECT_END, onEffectEnd);
+				
+				if (_selectedViewIndex == ApplicationViews.NETWORK_TOPOLOGY)
+					_topologyLayoutManager.fadeInGraphics(true);
+				else if (_selectedViewIndex == ApplicationViews.GRID && !_gridResort)
+					_gridLayoutManager.fadeInGraphics(true);
+				
+				if (!_gridResort)
+				{
+					_gridResort = true;
+					dispatchEvent(e);
+				}
+			}
+			
+			private function addThumbs():void
+			{
+				_itemHash = new Object();
+				var deviceData:Device;
+				var uiComponent:UIComponent;
+				
+				for (var i:String in _items)
+				{
+					deviceData = Device(_items[i]);
+					if (deviceData.type == Device.TYPE_ICON)
+					{
+						var icon:Icon = new Icon();
+						addChild(icon);
+						icon.source = deviceData.iconUrl;
+						icon.title = deviceData.name;
+						icon.alpha = 0;
+						uiComponent = icon;
+					}
+					else
+					{
+						var thumb:Thumb = new Thumb();
+						addChild(thumb);
+						thumb.id = deviceData.id;
+						thumb.typeName = deviceData.typeName;
+						thumb.deviceName = deviceData.name;
+						thumb.type = deviceData.type;
+						thumb.cpu = deviceData.cpu;
+						thumb.memory = deviceData.memory;
+						thumb.incoming = deviceData.incoming;
+						thumb.outgoing = deviceData.outgoing;
+						uiComponent = thumb;
+						
+						thumb.addEventListener(MouseEvent.CLICK, onClickThumb);
+					}
+					
+					_itemHash[deviceData.id] = uiComponent;
+				}
+				
+				_topologyLayoutManager.itemHash = _itemHash;
+				_typeLayoutManager.itemHash = _itemHash;
+				_gridLayoutManager.itemHash = _itemHash;
+			}
+			
+			private function onClickThumb(e:MouseEvent):void
+			{
+				if (e.currentTarget is Thumb && _selectedThumb != e.currentTarget)
+				{
+					if (_selectedThumb != null)
+						_selectedThumb.selected = false;
+						
+					var thumb:Thumb = Thumb(e.currentTarget);
+					_selectedThumb = thumb;
+					_selectedThumb.selected = true;
+					CairngormEventDispatcher.getInstance().dispatchEvent(new GetDeviceDetailEvent(_selectedThumb.id));
+				}
+			}
+			
+			public function set items(a:Array):void
+			{
+				if (a != null)
+				{
+					if (_items == null)
+					{
+						_items = a;
+						_topologyLayoutManager.items = a;
+						_typeLayoutManager.items = a;
+						_gridLayoutManager.items = a;
+						
+						updateView();
+					}
+					else // New data has been pushed.
+					{
+						_items = a;
+						if (_selectedLayoutManager == _gridLayoutManager)
+						{
+							_selectedLayoutManager.items = a;
+							_selectedLayoutManager.applyLayout(true);
+						}
+						
+						updateThumbData();
+					}
+				}
+			}
+			
+			// Updates the fields in the Thumbs.
+			private function updateThumbData():void
+			{
+				for (var i:String in _items)
+				{
+					var deviceData:Device = Device(_items[i]);
+					if (_itemHash[deviceData.id] is Thumb)
+					{
+						var thumb:Thumb = _itemHash[deviceData.id];
+						thumb.cpu = deviceData.cpu;
+						thumb.memory = deviceData.memory;
+						thumb.incoming = deviceData.incoming;
+						thumb.outgoing = deviceData.outgoing;
+					}
+				}
+			}
+			
+			// This will only be called for the type view.
+			public function showByType(deviceType:String, bShow:Boolean):void
+			{
+				_typeLayoutManager.showByType(deviceType, bShow);
+			}
+		]]>
+	</mx:Script>
+</mx:Canvas>

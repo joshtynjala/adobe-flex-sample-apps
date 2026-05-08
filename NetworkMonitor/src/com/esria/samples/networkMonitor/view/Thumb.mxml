@@ -1,0 +1,367 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Displays a device within a view.
+  The "gridState" lays out the component in a row.
+  The default state lays out the component in a box.
+-->
+<mx:Canvas
+	xmlns:mx="http://www.adobe.com/2006/mxml"
+	xmlns:view="com.esria.samples.networkMonitor.view.*"
+	width="{WIDTH}" height="{HEIGHT}"
+	clipContent="false"
+	color="#000000"
+	creationComplete="onCreationComplete()">
+	<mx:Script>
+		<![CDATA[
+			import com.esria.samples.networkMonitor.vo.ApplicationViews;
+			import com.esria.samples.networkMonitor.vo.Device;
+			import com.esria.samples.networkMonitor.vo.PercentRanges;
+			import com.esria.samples.networkMonitor.vo.ThroughputRanges;
+			import mx.effects.easing.Exponential;
+			import mx.effects.Fade;
+			
+			public static const WIDTH:Number = 150;
+			public static const HEIGHT:Number = 110;
+			
+			[Bindable]
+			public var typeName:String;
+			[Bindable]
+			public var deviceName:String;
+			
+			private var _selectedViewIndex:Number = -1;				// The current selected app view index.
+			private var _selected:Boolean;
+			
+			private var _type:String;								// Device type (router, server or switch).
+			
+			// Keep track of values which are in the max range.
+			// If any values are in the max range then the title color is red.
+			private var _cpuInMaxRange:Boolean;
+			private var _memoryInMaxRange:Boolean;
+			private var _outgoingInMaxRange:Boolean;
+			private var _incomingInMaxRange:Boolean;
+			
+			private var _backgroundColor:Number;					// The background color for Grid view.
+			
+			private static const _ROW_WIDTH:Number = 850;			// Width for Grid view.
+			private static const _ROW_HEIGHT:Number = 25;			// Height for Grid view.
+			
+			private static const _GRID_STATE:String = "gridState";	// Grid state name.
+			
+			[Embed(source="/assets/router_icon.png")]
+			private static const _ROUTER_ICON:Class;
+			[Embed(source="/assets/switch_icon.png")]
+			private static const _SWITCH_ICON:Class;
+			[Embed(source="/assets/server_icon.png")]
+			private static const _SERVER_ICON:Class;
+			
+			private function onCreationComplete():void
+			{
+				addEventListener(MouseEvent.MOUSE_OVER, onMouseOver);
+				addEventListener(MouseEvent.MOUSE_OUT, onMouseOut);
+			}
+			
+			private function onMouseOver(e:MouseEvent):void
+			{
+				// Only respond to mouse events if not selected.
+				if (!_selected)
+				{
+					if (_selectedViewIndex == ApplicationViews.GRID) // If Grid view then set the background color.
+						setStyle("backgroundColor", getStyle("rollOverColor"));
+					else											// If not Grid view then use a glow.
+						backgroundImage.filters = [new GlowFilter(getStyle("rollOverColor"), 1, 10, 10, 4)];
+				}
+			}
+			
+			private function onMouseOut(e:MouseEvent):void
+			{
+				// Only respond to mouse events if not selected.
+				if (!_selected)
+				{
+					if (_selectedViewIndex == ApplicationViews.GRID)
+						setStyle("backgroundColor", _backgroundColor);
+					else
+						backgroundImage.filters = undefined;
+				}
+			}
+			
+			public function set type(s:String):void
+			{
+				// Update the icon y-coord and source based on the type.
+				if (s == Device.TYPE_ROUTER)
+				{
+					iconImage.y = -2;
+					iconImage.source = _ROUTER_ICON;
+				}
+				else if (s == Device.TYPE_SERVER)
+				{
+					iconImage.y = -8;
+					iconImage.source = _SERVER_ICON;
+				}
+				else if (s == Device.TYPE_SWITCH)
+				{
+					iconImage.y = 2;
+					iconImage.source = _SWITCH_ICON;
+				}
+				
+				_type = s;
+			}
+			
+			public function get type():String
+			{
+				return _type;
+			}
+			
+			public function set view(n:Number):void
+			{
+				if (n != _selectedViewIndex)
+				{
+					// In case any elements were hidden show them now.
+					if (_selectedViewIndex == ApplicationViews.TYPE && _selectedViewIndex != n)
+					{
+						if (alpha < 1)
+						{
+							var fade:Fade = new Fade(this);
+							fade.alphaTo = 1;
+							fade.play();
+						}
+					}
+					
+					if (n == ApplicationViews.GRID)
+					{
+						if (_selectedViewIndex == -1) // Default view is the grid so don't show the transition.
+							dataGridParallel.duration = 0;
+						else
+							dataGridParallel.duration = 500;
+							
+						currentState = _GRID_STATE;
+						
+						width = _ROW_WIDTH;
+						height = _ROW_HEIGHT;
+					}
+					else
+					{
+						currentState = null; // Go back to the default state.
+						width = WIDTH;
+						height = HEIGHT;
+					}
+					
+					_selectedViewIndex = n;
+				}
+			}
+			
+			public function set cpu(n:Number):void
+			{
+				_cpuInMaxRange = n > PercentRanges.MAXIMUM_MEDIUM;
+				setConsumptionStatus(cpuLabel, cpuStatusBar, n);
+			}
+			
+			public function set memory(n:Number):void
+			{
+				_memoryInMaxRange = n > PercentRanges.MAXIMUM_MEDIUM;
+				setConsumptionStatus(memoryLabel, memoryStatusBar, n);
+			}
+			
+			// Sets the text field with the numerical value and the value of the bar for cpu and memory.
+			private function setConsumptionStatus(label:Label, statusBar:StatusBar, n:Number):void
+			{
+				var color:Number;
+				if (n > PercentRanges.MAXIMUM_MEDIUM)
+					color = PercentRanges.COLOR_HIGH;
+				else if (n > PercentRanges.MAXIMUM_LOW)
+					color = PercentRanges.COLOR_MEDIUM;
+				else
+					color = PercentRanges.COLOR_LOW;
+				label.setStyle("color", color);
+				
+				label.text = n + "%";
+				
+				// The grid view does not show status bars so only update them if we are not in grid view.
+				if (_selectedViewIndex != ApplicationViews.GRID)
+					statusBar.value = n;
+					
+				setTitleNameColor();
+			}
+			
+			public function set incoming(n:Number):void
+			{
+				_incomingInMaxRange = n > ThroughputRanges.MAXIMUM_MEDIUM;
+				setThroughputStatus(incomingValueLabel, n);
+			}
+			
+			public function set outgoing(n:Number):void
+			{
+				_outgoingInMaxRange = n > ThroughputRanges.MAXIMUM_MEDIUM;
+				setThroughputStatus(outgoingValueLabel, n);
+			}
+			
+			// Sets the text field value for incoming and outgoing.
+			private function setThroughputStatus(label:Label, n:Number):void
+			{
+				var color:Number;
+				if (n > ThroughputRanges.MAXIMUM_MEDIUM)
+					color = ThroughputRanges.COLOR_HIGH;
+				else if (n > ThroughputRanges.MAXIMUM_LOW)
+					color = ThroughputRanges.COLOR_MEDIUM;
+				else
+					color = ThroughputRanges.COLOR_LOW;
+				label.setStyle("color", color);
+				
+				label.text = n + " GB";
+			}
+			
+			// Make the name label red if any of the numbers are in the max range.
+			private function setTitleNameColor():void
+			{
+				if (_cpuInMaxRange || _memoryInMaxRange || _incomingInMaxRange || _outgoingInMaxRange)
+					deviceNameLabel.setStyle("color", PercentRanges.COLOR_HIGH);
+				else
+					deviceNameLabel.setStyle("color", undefined);
+			}
+			
+			// Used for the grid view, background color alternates.
+			public function set backgroundColor(color:Number):void
+			{
+				setStyle("backgroundColor", _selected && !isNaN(color) ? getStyle("selectedColor") : color);
+				_backgroundColor = color;
+			}
+			
+			// Since we are using device fonts only show the font if the alpha is 1 so we get proper fading.
+			override public function set alpha(value:Number):void
+			{
+				super.alpha = value;
+				typeNameLabel.visible = deviceNameLabel.visible = cpuLabel.visible = memoryLabel.visible = value == 1;
+				incomingValueLabel.visible = outgoingValueLabel.visible = value == 1;
+				
+				if (_selectedViewIndex != ApplicationViews.GRID)
+				{
+					cpuStatusBar.alpha = memoryStatusBar.alpha = value; // Set the status bar so the label inside of it hides correctly.
+					incomingLabel.visible = outgoingLabel.visible = value == 1;
+				}
+			}
+			
+			public function set selected(b:Boolean):void
+			{
+				_selected = b;
+				
+				if (b)
+				{
+					backgroundImage.filters = [new GlowFilter(getStyle("selectedColor"), 1, 10, 10, 6)];
+					if (_selectedViewIndex == ApplicationViews.GRID)
+						backgroundColor = getStyle("selectedColor");
+				}
+				else
+				{
+					backgroundImage.filters = undefined;
+					backgroundColor = undefined;
+				}
+			}
+			
+			// Hide items since with alpha=0 we will get mouseOver events.
+			private function showFadeItems(b:Boolean):void
+			{
+				backgroundImage.visible = cpuStatusBar.visible = memoryStatusBar.visible = b;
+			}
+		]]>
+	</mx:Script>
+	<mx:states>
+		<mx:State name="{_GRID_STATE}">
+			<mx:SetProperty 
+                target="{backgroundImage}" 
+                name="alpha" 
+                value="0"/>
+			<mx:SetProperty 
+				target="{incomingLabel}" 
+				name="visible" 
+				value="false"/>
+			<mx:SetProperty 
+				target="{outgoingLabel}" 
+				name="visible" 
+				value="false"/>
+		</mx:State>
+	</mx:states>
+	
+	<mx:transitions>
+		<mx:Transition fromState="*" toState="{_GRID_STATE}">
+			<mx:Parallel id="dataGridParallel" effectEnd="showFadeItems(false)">
+				<mx:Fade target="{backgroundImage}" alphaTo="0" easingFunction="{Exponential.easeOut}" />
+				<mx:Move target="{iconImage}" xTo="225" easingFunction="{Exponential.easeOut}" />
+				<mx:Move target="{deviceNameLabel}" xTo="20" yTo="3" easingFunction="{Exponential.easeOut}" />
+				<mx:Move target="{typeNameLabel}" xTo="250" yTo="3" easingFunction="{Exponential.easeOut}" />
+				<mx:Fade target="{cpuStatusBar}" alphaTo="0" easingFunction="{Exponential.easeOut}" />
+				<mx:Move target="{cpuLabel}" xTo="390" yTo="3" easingFunction="{Exponential.easeOut}" />
+				<mx:Fade target="{memoryStatusBar}" alphaTo="0" easingFunction="{Exponential.easeOut}" />
+				<mx:Move target="{memoryLabel}" xTo="525" yTo="3" easingFunction="{Exponential.easeOut}" />
+				<mx:Move target="{incomingValueLabel}" xTo="650" yTo="3" easingFunction="{Exponential.easeOut}" />
+				<mx:Move target="{outgoingValueLabel}" xTo="770" yTo="3" easingFunction="{Exponential.easeOut}" />
+			</mx:Parallel>
+		</mx:Transition>
+		<mx:Transition fromState="{_GRID_STATE}" toState="*">
+			<mx:Parallel effectStart="showFadeItems(true)">
+				<mx:Fade target="{backgroundImage}" alphaTo="1" easingFunction="{Exponential.easeOut}" startDelay="500"/>
+				<mx:Move target="{iconImage}" xTo="10" easingFunction="{Exponential.easeOut}" />
+				<mx:Move target="{typeNameLabel}" xTo="35"  yTo="2" easingFunction="{Exponential.easeOut}" />
+				<mx:Move target="{deviceNameLabel}" xTo="35" yTo="18" easingFunction="{Exponential.easeOut}" />
+				<mx:Fade target="{cpuStatusBar}" alphaTo="1" easingFunction="{Exponential.easeOut}" />
+				<mx:Move target="{cpuLabel}" xTo="115" yTo="34" easingFunction="{Exponential.easeOut}" />
+				<mx:Fade target="{memoryStatusBar}" alphaTo="1" easingFunction="{Exponential.easeOut}" />
+				<mx:Move target="{memoryLabel}" xTo="115" yTo="52" easingFunction="{Exponential.easeOut}" />
+				<mx:Move target="{incomingValueLabel}" xTo="83" yTo="70" easingFunction="{Exponential.easeOut}" />
+				<mx:Move target="{outgoingValueLabel}" xTo="83" yTo="85" easingFunction="{Exponential.easeOut}" />
+			</mx:Parallel>
+		</mx:Transition>
+	</mx:transitions>
+	
+	<mx:Image
+		id="backgroundImage"
+		source="@Embed('/assets/device_background_up.png')" />
+	<mx:Image
+		id="iconImage"
+		x="10"/>
+	<mx:Label
+		id="typeNameLabel"
+		x="35" y="2"
+		text="{typeName}" />
+	<mx:Label
+		id="deviceNameLabel"
+		x="35" y="18"
+		text="{deviceName}"
+		fontWeight="bold" fontSize="12"/>
+	<view:StatusBar
+		id="cpuStatusBar"
+		text="CPU"
+		x="6" y="39"
+		width="108"/>
+	<mx:Label
+		id="cpuLabel"
+		x="115" y="34"
+		fontWeight="bold"/>
+	<view:StatusBar
+		id="memoryStatusBar"
+		text="MEM"
+		x="6" y="57"
+		width="108"/>
+	<mx:Label
+		id="memoryLabel"
+		x="115" y="52"
+		fontWeight="bold"/>
+	<mx:Label
+		id="incomingLabel"
+		x="23" y="70"
+		width="60"
+		textAlign="right"
+		text="Incoming:" />
+	<mx:Label
+		id="incomingValueLabel"
+		x="83" y="70"
+		fontWeight="bold"/>
+	<mx:Label
+		id="outgoingLabel"
+		x="23" y="85"
+		width="60"
+		textAlign="right"
+		text="Outgoing:" />
+	<mx:Label
+		id="outgoingValueLabel"
+		x="83" y="85"
+		fontWeight="bold"/>
+</mx:Canvas>

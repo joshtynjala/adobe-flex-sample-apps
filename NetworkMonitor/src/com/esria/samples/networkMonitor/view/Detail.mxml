@@ -1,0 +1,206 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Displays the device detail when a user clicks a Thumb.
+-->
+<mx:VBox
+	xmlns:mx="http://www.adobe.com/2006/mxml"
+	width="100%" height="180"
+	backgroundImage="@Embed('/assets/detail_background.png')"
+	initialize="onInitialize()" >
+	<mx:Script>
+		<![CDATA[
+			import com.esria.samples.networkMonitor.model.NetworkMonitorModelLocator;
+			import com.esria.samples.networkMonitor.vo.AlertTotal;
+			import com.esria.samples.networkMonitor.vo.AlertTypes;
+			import com.esria.samples.networkMonitor.vo.Device;
+			import mx.binding.utils.BindingUtils;
+			import mx.collections.ArrayCollection;
+			import mx.controls.dataGridClasses.DataGridColumn;
+			import mx.formatters.DateBase;
+			import mx.formatters.DateFormatter;
+						
+			private var _dateFormatter:DateFormatter;
+			
+			private function onInitialize():void
+			{
+				BindingUtils.bindProperty(this, "selectedDevice", NetworkMonitorModelLocator.getInstance().application, "selectedDevice");
+				
+				_dateFormatter = new DateFormatter();
+				_dateFormatter.formatString = "MM/DD/YY H:NN A";
+			}
+			
+			public function set selectedDevice(d:Device):void
+			{
+				if (d != null)
+				{
+					nameLabel.htmlText = "Device: <b>" + d.name + "</b>";
+					
+					summaryText.htmlText  = "Location:<br><b>" + d.location + "</b><br>";
+					summaryText.htmlText += "Response Time:<br> <b>" + d.responseTime + " ms</b><br>";
+					summaryText.htmlText += "Admin:<br><b>" + d.admin + "</b>";
+					
+					var total:Number = 0;
+					var alertTotals:Array = d.alertTotals;
+					for (var s:String in alertTotals) // Add the alert totals.
+					{
+						var alertTotal:AlertTotal = alertTotals[s];
+						if (alertTotal.type.toLowerCase() == AlertTypes.CRITICAL)
+							criticalLabel.htmlText = String(alertTotal.total);
+						else if (alertTotal.type.toLowerCase() == AlertTypes.WARNING)
+							warningLabel.htmlText = String(alertTotal.total);
+						else if (alertTotal.type.toLowerCase() == AlertTypes.INFORMATIONAL)
+							informationalLabel.htmlText = String(alertTotal.total);
+						
+						total += alertTotal.total;
+					}
+					
+					totalLabel.htmlText = String(total);
+					
+					eventsDataGrid.dataProvider = d.deviceEvents;
+					
+					var a:ArrayCollection = new ArrayCollection();
+					var len:Number = d.averageMemoryByMonth.length;
+					var date:Date = new Date();
+					var currentMonth:Number = date.getMonth() + 1;
+					for (var i:Number = 0; i < len; i++) // Create a dataProvider for the line chart.
+					{
+						// Since the data is canned, calculate the correct month to display.
+						// Use the current month plus one as the first month shown in the graph.
+						var monthIndex:Number = (currentMonth + i) % 12;
+						a.addItem({month: DateBase.monthNamesShort[monthIndex], time: d.averageMemoryByMonth[i]});
+					}
+					
+					lineChart.dataProvider = a;
+				}
+			}
+			
+			// Formats the date in the DataGrid.
+			private function formatDate(item:Object, column:DataGridColumn):String
+			{
+				var date:Date = new Date();
+				date.setTime(item.date);
+				return _dateFormatter.format(date);
+			}
+		]]>
+	</mx:Script>
+	<mx:Label
+		id="nameLabel"
+		fontWeight="bold" />
+	<mx:HBox
+		paddingTop="5" paddingBottom="10"
+		height="100%">
+		<mx:VBox
+			width="300" height="100%"
+			verticalGap="0">
+			<mx:Label
+				text="Events"/>
+			<!-- Displays the events. -->
+			<mx:DataGrid
+				headerHeight="20" 
+				id="eventsDataGrid"
+				width="100%" height="100%">
+				<mx:columns>
+					<mx:DataGridColumn
+						width="100"
+						headerText="Date"
+						dataField="date"
+						labelFunction="formatDate" />
+					<mx:DataGridColumn
+						headerText="Description"
+						dataField="description" />
+				</mx:columns>
+			</mx:DataGrid>
+		</mx:VBox>
+		<mx:VRule
+			strokeColor="#CCCCCC"
+			height="100%"/>
+		<mx:VBox
+			width="275" height="100%"
+			verticalGap="0">
+			<mx:Label
+				text="% Up Time (past year)" />
+			<!-- Displays the monthly memory data. -->
+			<mx:LineChart
+				id="lineChart"
+				width="100%" height="100%">
+				<mx:horizontalAxis>
+					<mx:CategoryAxis categoryField="month" />
+				</mx:horizontalAxis>
+				<mx:verticalAxis>
+					<mx:LinearAxis maximum="100" />
+				</mx:verticalAxis>
+				<mx:series>
+					<mx:LineSeries
+						yField="time"
+						form="segment">
+						<mx:lineStroke>
+							<mx:Stroke
+								color="#71C6FF"
+								weight="3" />
+						</mx:lineStroke>
+					</mx:LineSeries>
+				</mx:series>
+			</mx:LineChart>
+		</mx:VBox>
+		<mx:VRule
+			styleName="detailDivider"
+			height="100%"/>
+		<mx:VBox
+			verticalGap="1"
+			width="135">
+			<mx:Label
+				text="Alert Count" />
+			<mx:HBox>
+				<mx:Label
+					text="Critical:"
+					width="75"
+					textAlign="right" />
+				<mx:Image
+					source="@Embed('/assets/alert_critical_icon.png')" />
+				<mx:Label
+					id="criticalLabel" 
+					fontWeight="bold"/>
+			</mx:HBox>
+			<mx:HBox>
+				<mx:Label
+					text="Warning:"
+					width="75"
+					textAlign="right" />
+				<mx:Image
+					source="@Embed('/assets/alert_warning_icon.png')" />
+				<mx:Label
+					id="warningLabel" 
+					fontWeight="bold"/>
+			</mx:HBox>
+			<mx:HBox>
+				<mx:Label
+					text="Informational:"
+					width="75"
+					textAlign="right" />
+				<mx:Image
+					source="@Embed('/assets/alert_informational_icon.png')" />
+				<mx:Label
+					id="informationalLabel"
+					fontWeight="bold"/>
+			</mx:HBox>
+			<mx:HBox
+				horizontalGap="33">
+				<mx:Label
+					text="Total:"
+					width="75"
+					textAlign="right" />
+				<mx:Label
+					id="totalLabel"
+					fontWeight="bold"/>
+			</mx:HBox>
+		</mx:VBox>
+		<mx:VRule
+			styleName="detailDivider"
+			height="100%"/>
+		<mx:Text
+			id="summaryText"
+			width="100"
+			selectable="false"
+			text="Summary"/>
+	</mx:HBox>
+</mx:VBox>

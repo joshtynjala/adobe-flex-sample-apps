@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+ The main application file for the NetworkMonitor app.
+-->
+<mx:Application
+	xmlns:mx="http://www.adobe.com/2006/mxml"
+	xmlns:control="com.esria.samples.networkMonitor.control.*"
+	xmlns:service="com.esria.samples.networkMonitor.business.*"
+	xmlns:view="com.esria.samples.networkMonitor.view.*"
+	backgroundColor="#FFFFFF"
+	creationComplete="onCreationComplete()"
+	width="978" height="790"
+	backgroundImage="@Embed('assets/application_background.gif')"
+	viewSourceURL="srcview/index.html">
+
+	<mx:Style source="assets/styles.css"/>
+
+	<mx:Script>
+		<![CDATA[
+			import com.adobe.cairngorm.control.CairngormEvent;
+			import com.adobe.cairngorm.control.CairngormEventDispatcher;
+			import com.adobe.viewsource.ViewSource;
+			import com.esria.samples.networkMonitor.event.GetDevicesEvent;
+			import com.esria.samples.networkMonitor.event.SubscribeToFeedEvent;
+			import com.esria.samples.networkMonitor.model.NetworkMonitorModelLocator;
+			import com.esria.samples.networkMonitor.view.StartFeedServerPopUp;
+			import mx.binding.utils.BindingUtils;
+			import mx.core.IFlexDisplayObject;
+			import mx.managers.PopUpManager;
+			
+			private function onCreationComplete():void
+			{
+				// GetDevicesCommand is a sequence which checks the feed status after the device list is returned.
+				BindingUtils.bindProperty(this, "feedRunning", NetworkMonitorModelLocator.getInstance().application, "feedRunning");
+				
+				// Get the list of devices. In lieu of a database the data is stored in data/devices.xml.
+				CairngormEventDispatcher.getInstance().dispatchEvent(new CairngormEvent(GetDevicesEvent.GET_DEVICES));
+			}
+			
+			// Triggered when feedRunning is updated in the networkMonitor model.
+			public function set feedRunning(b:Boolean):void
+			{
+				if (!b) // If the feed is not running open the popup so the user can start it.
+				{
+					var popUp:IFlexDisplayObject = PopUpManager.createPopUp(this, StartFeedServerPopUp, true);
+					PopUpManager.centerPopUp(popUp);
+				}
+				else
+				{
+					CairngormEventDispatcher.getInstance().dispatchEvent(new SubscribeToFeedEvent());
+				}
+			}
+		]]>
+	</mx:Script>
+
+	<service:Services />
+	<control:NetworkMonitorController />
+	
+	<view:ViewControlBar />
+	<view:DeviceView />
+	<view:Detail />
+	
+	<mx:TraceTarget level="0" />	
+		
+</mx:Application>

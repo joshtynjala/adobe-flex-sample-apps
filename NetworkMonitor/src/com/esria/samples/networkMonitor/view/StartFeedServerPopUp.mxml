@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+ Popup used to start the feed server if it is not started.
+ Only used from main.mxml and not FeedAdmin.mxml.
+-->
+<mx:Panel
+	xmlns:mx="http://www.adobe.com/2006/mxml"
+	width="300"
+	paddingBottom="10" paddingLeft="10" paddingRight="10" paddingTop="10">
+	<mx:Script>
+		<![CDATA[
+			import com.adobe.cairngorm.control.CairngormEventDispatcher;
+			import com.esria.samples.networkMonitor.event.SetFeedStatusEvent;
+			import mx.managers.PopUpManager;
+			
+			private function onClickYesButton():void
+			{
+				CairngormEventDispatcher.getInstance().dispatchEvent(new SetFeedStatusEvent(true));
+				PopUpManager.removePopUp(this)
+			}
+		]]>
+	</mx:Script>
+	<mx:Text
+		width="100%"
+		text="The feed server is not started. Would you like to start it now? The feed server can be started and stopped from FeedAdmin." />
+	<mx:HBox
+		horizontalAlign="center"
+		width="100%">
+		<mx:Button
+			label="Yes"
+			click="onClickYesButton()" />
+		<mx:Button
+			label="No"
+			click="PopUpManager.removePopUp(this)" />
+	</mx:HBox>
+</mx:Panel>

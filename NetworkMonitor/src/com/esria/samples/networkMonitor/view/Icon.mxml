@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+	Displays the devices which only show an icon, such as Internet or WAN.
+-->
+<mx:VBox
+	xmlns:mx="http://www.adobe.com/2006/mxml"
+	horizontalAlign="center"
+	width="72" height="85"
+	clipContent="false"
+	horizontalScrollPolicy="off" verticalScrollPolicy="off">
+	<mx:Script>
+		<![CDATA[
+			[Bindable]
+			public var source:String;
+			[Bindable]
+			public var title:String;
+			
+			// Since we are using device fonts only show the font if the alpha is 1 so we get proper fading.
+			override public function set alpha(value:Number):void
+			{
+				super.alpha = value;
+				titleLabel.visible = value == 1;
+			}
+		]]>
+	</mx:Script>
+	<mx:Image
+		source="{source}"
+		width="72" height="68"/>
+	<mx:Label
+		id="titleLabel"
+		text="{title}" />
+</mx:VBox>
